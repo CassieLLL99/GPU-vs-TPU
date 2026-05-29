@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPU vs TPU · 深度对比</title>
+<style>
+  :root{
+    --font:Arial,"Microsoft YaHei","微软雅黑",sans-serif;
+    --bg:#f6f7f9; --bg2:#ffffff; --panel:#ffffff;
+    --line:rgba(20,32,54,.1); --line2:rgba(20,32,54,.06);
+    --txt:#15202e; --txt2:#36465c; --mut:#69768a;
+    --gpu:#2c9c12; --gpu-d:#1f7a0a;
+    --tpu:#1c6fe6; --tpu-y:#d68a00; --tpu-d:#1452b8;
+    --warn:#d83b3b;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;font-family:var(--font)}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--txt);line-height:1.75;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(40,70,120,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(40,70,120,.05) 1px,transparent 1px);
+    background-size:42px 42px;mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 35%,transparent 100%)}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px;position:relative;z-index:2}
+
+  /* language toggle */
+  .lang-toggle{position:fixed;top:18px;right:18px;z-index:50;display:flex;background:var(--bg2);
+    border:1px solid var(--line);border-radius:40px;padding:4px;box-shadow:0 4px 16px rgba(20,32,54,.12)}
+  .lang-toggle button{border:none;background:transparent;color:var(--mut);font-size:13px;font-weight:700;
+    padding:7px 16px;border-radius:30px;cursor:pointer;letter-spacing:.04em;transition:.2s}
+  .lang-toggle button.active{background:linear-gradient(90deg,var(--gpu),var(--tpu));color:#fff}
+
+  header{position:relative;padding:96px 0 70px;text-align:center;overflow:hidden}
+  .glow{position:absolute;top:-15%;left:50%;transform:translateX(-50%);width:900px;height:520px;
+    background:radial-gradient(closest-side,rgba(44,156,18,.16),transparent 70%),radial-gradient(closest-side,rgba(28,111,230,.16),transparent 70%);
+    background-position:28% 50%,72% 50%;background-repeat:no-repeat;filter:blur(10px);z-index:0}
+  .kicker{display:inline-block;font-size:12px;letter-spacing:.3em;color:var(--mut);border:1px solid var(--line);background:var(--bg2);padding:7px 16px;border-radius:40px;margin-bottom:26px}
+  h1.title{font-weight:700;font-size:clamp(44px,9vw,108px);line-height:.98;letter-spacing:.01em}
+  h1.title .g{color:var(--gpu)} h1.title .t{color:var(--tpu)}
+  h1.title .vs{color:var(--mut);font-size:.42em;vertical-align:middle;margin:0 .25em;font-weight:600}
+  .sub{max-width:680px;margin:26px auto 0;color:var(--txt2);font-weight:400;font-size:clamp(15px,2vw,18px)}
+
+  section{padding:64px 0;position:relative}
+  .sec-head{margin-bottom:44px}
+  .sec-no{color:var(--mut);font-size:13px;letter-spacing:.22em;font-weight:700}
+  .sec-title{font-weight:700;font-size:clamp(28px,4.5vw,46px);margin-top:6px;line-height:1.1}
+  .sec-desc{color:var(--txt2);max-width:700px;margin-top:14px}
+  .accent-bar{width:54px;height:4px;border-radius:4px;margin-top:18px;background:linear-gradient(90deg,var(--gpu),var(--tpu))}
+
+  .analogy{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .ana-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:30px;position:relative;overflow:hidden;box-shadow:0 1px 2px rgba(20,32,54,.04),0 8px 24px rgba(20,32,54,.06)}
+  .ana-card.gpu{border-top:4px solid var(--gpu)} .ana-card.tpu{border-top:4px solid var(--tpu)}
+  .ana-card .tag{font-weight:700;font-size:13px;letter-spacing:.2em;padding:5px 12px;border-radius:6px;display:inline-block}
+  .gpu .tag{color:var(--gpu);background:rgba(44,156,18,.1)} .tpu .tag{color:var(--tpu);background:rgba(28,111,230,.1)}
+  .ana-card h3{font-size:23px;margin:16px 0 4px;color:var(--txt)}
+  .ana-emoji{font-size:40px;margin-bottom:6px}
+  .ana-card p{color:var(--txt2);font-size:15px}
+  .ana-card .plain{margin-top:16px;padding:14px 16px;border-radius:12px;background:var(--bg);border-left:3px solid;font-size:14.5px;color:var(--txt2)}
+  .gpu .plain{border-color:var(--gpu)} .tpu .plain{border-color:var(--tpu)} .plain b{color:var(--txt)}
+  .viz{display:flex;flex-wrap:wrap;gap:5px;margin:20px 0 6px}
+  .dot{width:13px;height:13px;border-radius:50%} .gpu .dot{background:var(--gpu)}
+  .line-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:20px 0 6px}
+  .cell{height:14px;border-radius:3px;background:var(--tpu);animation:flow 2.4s linear infinite}
+  @keyframes flow{0%,100%{opacity:.3}50%{opacity:1}}
+
+  .arch{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .arch-card{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:26px;text-align:center;box-shadow:0 1px 2px rgba(20,32,54,.04),0 8px 24px rgba(20,32,54,.06)}
+  .arch-card h4{font-size:20px;margin-bottom:6px}
+  .arch-card .desc{color:var(--txt2);font-size:13.5px;margin-bottom:18px;min-height:48px}
+  .arch-card svg{width:100%;height:auto;max-width:360px}
+
+  .tbl{width:100%;border-collapse:collapse;background:var(--panel);border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 1px 2px rgba(20,32,54,.04),0 8px 24px rgba(20,32,54,.06)}
+  .tbl th,.tbl td{padding:18px 20px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line2)}
+  .tbl thead th{font-size:15px;letter-spacing:.03em;background:var(--bg);font-weight:700}
+  .tbl thead th:nth-child(2){color:var(--gpu)} .tbl thead th:nth-child(3){color:var(--tpu)}
+  .tbl tbody tr:last-child td{border-bottom:none} .tbl tbody tr:hover{background:var(--bg)}
+  .tbl .dim{color:var(--mut);font-weight:600;width:22%}
+  .tbl td{font-size:14.5px;color:var(--txt2)} .tbl td b{color:var(--txt);font-weight:700}
+
+  .pc{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .pc-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:28px;box-shadow:0 1px 2px rgba(20,32,54,.04),0 8px 24px rgba(20,32,54,.06)}
+  .pc-card h3{font-size:22px;display:flex;align-items:center;gap:10px;margin-bottom:18px}
+  .pc-card.gpu h3{color:var(--gpu)} .pc-card.tpu h3{color:var(--tpu)}
+  .pc-list{list-style:none}
+  .pc-list li{display:flex;gap:11px;padding:9px 0;font-size:14.5px;align-items:flex-start;color:var(--txt2)}
+  .pc-list li b{color:var(--txt);font-weight:700}
+  .ic{flex:0 0 20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;margin-top:2px}
+  .ic.up{background:rgba(44,156,18,.15);color:var(--gpu)} .ic.up.b{background:rgba(28,111,230,.15);color:var(--tpu)}
+  .ic.dn{background:rgba(216,59,59,.13);color:var(--warn)}
+  .pc-sub{font-size:11px;letter-spacing:.18em;color:var(--mut);margin:16px 0 4px;text-transform:uppercase;font-weight:700}
+
+  .cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px}
+  .case{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:24px;transition:transform .25s,box-shadow .25s,border-color .25s;box-shadow:0 1px 2px rgba(20,32,54,.04),0 6px 18px rgba(20,32,54,.05)}
+  .case:hover{transform:translateY(-4px);box-shadow:0 10px 30px rgba(20,32,54,.1)}
+  .case .emo{font-size:30px} .case h4{font-size:18px;margin:12px 0 6px;color:var(--txt)}
+  .case p{color:var(--txt2);font-size:13.5px}
+  .case .badge{display:inline-block;margin-top:14px;font-size:11px;padding:4px 10px;border-radius:6px;letter-spacing:.04em;font-weight:700}
+  .badge.g{color:var(--gpu);background:rgba(44,156,18,.1);border:1px solid rgba(44,156,18,.3)}
+  .badge.t{color:var(--tpu);background:rgba(28,111,230,.1);border:1px solid rgba(28,111,230,.3)}
+  .badge.gt{color:var(--tpu-y);background:rgba(214,138,0,.1);border:1px solid rgba(214,138,0,.35)}
+  .case.gpu:hover{border-color:rgba(44,156,18,.45)} .case.tpu:hover{border-color:rgba(28,111,230,.45)} .case.both:hover{border-color:rgba(214,138,0,.45)}
+
+  .co-group{margin-bottom:34px}
+  .co-label{font-size:18px;margin-bottom:16px;display:flex;align-items:center;gap:10px;font-weight:700}
+  .co-label .pill{font-size:11px;padding:3px 9px;border-radius:5px;letter-spacing:.06em}
+  .co-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+  .co{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;transition:.2s;box-shadow:0 1px 2px rgba(20,32,54,.04),0 6px 16px rgba(20,32,54,.05)}
+  .co:hover{transform:translateY(-3px);box-shadow:0 10px 26px rgba(20,32,54,.1)}
+  .co .name{font-weight:700;font-size:17px;color:var(--txt)}
+  .co .prod{font-size:11.5px;color:var(--mut);margin-top:3px}
+  .co .note{font-size:12.5px;color:var(--txt2);margin-top:8px}
+  .co .name .lead{font-size:10px;color:var(--gpu);border:1px solid var(--gpu);padding:1px 6px;border-radius:20px;margin-left:8px;vertical-align:middle}
+
+  .flow{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:34px;box-shadow:0 1px 2px rgba(20,32,54,.04),0 8px 24px rgba(20,32,54,.06)}
+  .q{font-size:19px;margin-bottom:20px;text-align:center;color:var(--txt);font-weight:700}
+  .branches{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .branch{padding:22px;border-radius:14px;font-size:14px}
+  .branch.gpu{background:rgba(44,156,18,.06);border:1px solid rgba(44,156,18,.3)}
+  .branch.tpu{background:rgba(28,111,230,.06);border:1px solid rgba(28,111,230,.3)}
+  .branch h5{font-size:16px;margin-bottom:10px;font-weight:700}
+  .branch.gpu h5{color:var(--gpu)} .branch.tpu h5{color:var(--tpu)}
+  .branch ul{list-style:none;margin-top:8px}
+  .branch li{padding:5px 0;padding-left:18px;position:relative;color:var(--txt2)}
+  .branch li::before{content:"\25B8";position:absolute;left:0}
+  .branch.gpu li::before{color:var(--gpu)} .branch.tpu li::before{color:var(--tpu)}
+
+  .tldr{background:linear-gradient(135deg,rgba(44,156,18,.08),rgba(28,111,230,.08));border:1px solid var(--line);border-radius:20px;padding:38px}
+  .tldr h3{font-size:24px;margin-bottom:8px;color:var(--txt)}
+  .tldr .one{font-size:18px;color:var(--txt2);line-height:1.85}
+  .tldr .one b{font-weight:700;color:var(--txt)} .tldr .one .g{color:var(--gpu)} .tldr .one .t{color:var(--tpu)}
+
+  footer{padding:50px 0 70px;text-align:center;color:var(--mut);font-size:13px}
+  footer .mono{font-size:11px;letter-spacing:.18em;opacity:.7;margin-top:8px}
+
+  .reveal{opacity:0;transform:translateY(28px);transition:opacity .7s cubic-bezier(.2,.7,.3,1),transform .7s cubic-bezier(.2,.7,.3,1)}
+  .reveal.in{opacity:1;transform:none}
+
+  @media(max-width:760px){
+    .analogy,.arch,.pc,.branches{grid-template-columns:1fr}
+    .tbl thead{display:none}
+    .tbl,.tbl tbody,.tbl tr,.tbl td{display:block;width:100%}
+    .tbl tr{border-bottom:2px solid var(--line);padding:6px 0}
+    .tbl td{border:none;padding:7px 18px}
+    .tbl .dim{width:100%;color:var(--txt);font-size:16px;font-weight:700;padding-top:16px}
+    .tbl td:nth-child(2)::before{content:"GPU · ";color:var(--gpu);font-weight:700}
+    .tbl td:nth-child(3)::before{content:"TPU · ";color:var(--tpu);font-weight:700}
+    .lang-toggle{top:12px;right:12px}
+  }
+</style>
+</head>
+<body>
+
+<div class="lang-toggle">
+  <button id="btnZh" class="active" onclick="setLang('zh')">中文</button>
+  <button id="btnEn" onclick="setLang('en')">EN</button>
+</div>
+
+<header>
+  <div class="glow"></div>
+  <div class="wrap">
+    <span class="kicker" data-i18n="kicker">PARALLEL COMPUTE · 算力芯片对决</span>
+    <h1 class="title"><span class="g">GPU</span><span class="vs">VS</span><span class="t">TPU</span></h1>
+    <p class="sub" data-i18n="sub">一个是通用算力的全能选手，一个是为 AI 量身定制的专精利器。从底层架构到产业格局，一次讲清楚两者的核心区别——既给小白看得懂的比喻，也给专业人士要的细节。</p>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-no" data-i18n="s1no">01 / 用最直白的话理解</div>
+      <div class="sec-title" data-i18n="s1title">它们到底是什么？</div>
+      <div class="accent-bar"></div>
+      <p class="sec-desc" data-i18n="s1desc">CPU 像一个超强的"全科教授"，啥都会但人手少。GPU 和 TPU 则是两种不同思路的"人海战术"——区别在于这群"工人"擅长干什么。</p>
+    </div>
+    <div class="analogy">
+      <div class="ana-card gpu reveal">
+        <span class="tag">GPU</span>
+        <div class="ana-emoji">👷‍♂️👷‍♀️👷</div>
+        <h3 data-i18n="gpu_h3">图形处理器 / 通用并行计算</h3>
+        <p data-i18n="gpu_p">Graphics Processing Unit。最早是为了渲染游戏画面而生，后来人们发现它"成千上万个小核心同时算"的能力，正好适合 AI 和科学计算。</p>
+        <div class="viz" id="gpuDots"></div>
+        <div class="plain" data-i18n="gpu_plain"><b>小白比喻：</b>像一个有几千名工人的<b>大型工地</b>。每个工人能力一般，但人多势众，什么活儿都能接——盖楼、修路、搬砖，灵活又通用。</div>
+      </div>
+      <div class="ana-card tpu reveal">
+        <span class="tag">TPU</span>
+        <div class="ana-emoji">🏭➡️➡️➡️</div>
+        <h3 data-i18n="tpu_h3">张量处理器 / AI 专用芯片</h3>
+        <p data-i18n="tpu_p">Tensor Processing Unit。Google 设计的专用芯片（ASIC），从硬件层面只为一件事优化：神经网络里海量的<b>矩阵乘法</b>。</p>
+        <div class="line-grid" id="tpuCells"></div>
+        <div class="plain" data-i18n="tpu_plain"><b>小白比喻：</b>像一条专造汽车的<b>自动化流水线</b>。只做一件事（矩阵运算），但做到极致——又快又省电。换个产品它就不灵了，专而精。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-no" data-i18n="s2no">02 / 核心区别藏在底层</div>
+      <div class="sec-title" data-i18n="s2title">架构上的根本不同</div>
+      <div class="accent-bar"></div>
+      <p class="sec-desc" data-i18n="s2desc">为什么一个灵活、一个高效？因为芯片内部"零件的排布方式"完全不同。这是两者所有差异的根源。</p>
+    </div>
+    <div class="arch">
+      <div class="arch-card reveal">
+        <h4 style="color:var(--gpu)" data-i18n="arch_gpu_h4">GPU · 海量独立核心 (SIMT)</h4>
+        <div class="desc" data-i18n="arch_gpu_desc">数千个流处理器并行，各自取数据、各自计算。灵活，但数据要频繁在核心与显存间搬运。</div>
+        <svg viewBox="0 0 360 200" xmlns="http://www.w3.org/2000/svg">
+          <g id="gpuCores"></g>
+          <text x="180" y="194" text-anchor="middle" fill="#69768a" font-family="Arial" font-size="10" data-i18n="arch_gpu_cap">数千核心 · 各自为战 · 通用灵活</text>
+        </svg>
+      </div>
+      <div class="arch-card reveal">
+        <h4 style="color:var(--tpu)" data-i18n="arch_tpu_h4">TPU · 脉动阵列 (Systolic Array)</h4>
+        <div class="desc" data-i18n="arch_tpu_desc">数据像"心跳"一样在计算单元间流动，算完直接传给邻居，几乎不回内存。专为矩阵乘法狂飙吞吐。</div>
+        <svg viewBox="0 0 360 200" xmlns="http://www.w3.org/2000/svg">
+          <g id="tpuArray"></g>
+          <line x1="20" y1="40" x2="40" y2="40" stroke="#d68a00" stroke-width="2" marker-end="url(#ar)"/>
+          <line x1="20" y1="90" x2="40" y2="90" stroke="#d68a00" stroke-width="2" marker-end="url(#ar)"/>
+          <line x1="20" y1="140" x2="40" y2="140" stroke="#d68a00" stroke-width="2" marker-end="url(#ar)"/>
+          <defs><marker id="ar" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#d68a00"/></marker></defs>
+          <text x="190" y="194" text-anchor="middle" fill="#69768a" font-family="Arial" font-size="10" data-i18n="arch_tpu_cap">数据脉动流动 · 极致吞吐 · 高能效</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-no" data-i18n="s3no">03 / 一表看尽</div>
+      <div class="sec-title" data-i18n="s3title">核心区别速查表</div>
+      <div class="accent-bar"></div>
+    </div>
+    <div class="reveal">
+    <table class="tbl">
+      <thead><tr><th data-i18n="th1">对比维度</th><th data-i18n="th2">GPU 图形处理器</th><th data-i18n="th3">TPU 张量处理器</th></tr></thead>
+      <tbody>
+        <tr><td class="dim" data-i18n="r1d">芯片类型</td><td data-i18n="r1g">通用并行处理器，应用面广</td><td data-i18n="r1t"><b>ASIC</b> 专用集成电路，为 AI 定制</td></tr>
+        <tr><td class="dim" data-i18n="r2d">设计初衷</td><td data-i18n="r2g">图形渲染 → 演化为通用计算</td><td data-i18n="r2t">从第一天起就为<b>神经网络</b>而生</td></tr>
+        <tr><td class="dim" data-i18n="r3d">核心架构</td><td data-i18n="r3g">数千独立核心 (SIMT)</td><td data-i18n="r3t">脉动阵列 + 矩阵乘法单元 (MXU)</td></tr>
+        <tr><td class="dim" data-i18n="r4d">最擅长</td><td data-i18n="r4g">各类并行任务，<b>训练 + 推理通吃</b></td><td data-i18n="r4t">大规模矩阵运算，<b>训练/推理超高吞吐</b></td></tr>
+        <tr><td class="dim" data-i18n="r5d">灵活性</td><td data-i18n="r5g"><b>高</b> · 几乎什么都能跑</td><td data-i18n="r5t">低 · 专注张量运算，杂活不行</td></tr>
+        <tr><td class="dim" data-i18n="r6d">能效比</td><td data-i18n="r6g">较好</td><td data-i18n="r6t"><b>极佳</b> · 同等 AI 算力下更省电</td></tr>
+        <tr><td class="dim" data-i18n="r7d">软件生态</td><td data-i18n="r7g"><b>CUDA</b> 帝国，最成熟，库最全</td><td data-i18n="r7t">TensorFlow / JAX / PyTorch(XLA)</td></tr>
+        <tr><td class="dim" data-i18n="r8d">获取方式</td><td data-i18n="r8g">可购买、可租用，云厂商遍地都有</td><td data-i18n="r8t">基本<b>只在 Google Cloud</b> 上租用</td></tr>
+        <tr><td class="dim" data-i18n="r9d">常见精度</td><td data-i18n="r9g">FP32 / FP16 / FP8 / INT8 全支持</td><td data-i18n="r9t">主攻 <b>BF16 / INT8</b>，为 AI 优化</td></tr>
+        <tr><td class="dim" data-i18n="r10d">数值精度</td><td data-i18n="r10g">FP64 双精度强，科学计算友好</td><td data-i18n="r10t">双精度弱，不为科学计算设计</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-no" data-i18n="s4no">04 / 各有所长</div>
+      <div class="sec-title" data-i18n="s4title">优势与劣势</div>
+      <div class="accent-bar"></div>
+      <p class="sec-desc" data-i18n="s4desc">没有"谁更好"，只有"谁更适合"。通用与专精，是一场永恒的取舍。</p>
+    </div>
+    <div class="pc">
+      <div class="pc-card gpu reveal">
+        <h3>⚙️ GPU</h3>
+        <div class="pc-sub" data-i18n="lbl_str">优势 · Strengths</div>
+        <ul class="pc-list">
+          <li><span class="ic up">+</span><div data-i18n="gpu_s1"><b>通用灵活</b>：AI、游戏、渲染、科学计算、加密货币……一颗芯片多场景。</div></li>
+          <li><span class="ic up">+</span><div data-i18n="gpu_s2"><b>生态无敌</b>：CUDA 积累十几年，框架、库、教程、人才最齐全。</div></li>
+          <li><span class="ic up">+</span><div data-i18n="gpu_s3"><b>易获取</b>：可买可租，从笔记本到数据中心随处可见。</div></li>
+          <li><span class="ic up">+</span><div data-i18n="gpu_s4"><b>科学计算友好</b>：FP64 双精度强，适合物理仿真、HPC。</div></li>
+        </ul>
+        <div class="pc-sub" data-i18n="lbl_wk">劣势 · Weaknesses</div>
+        <ul class="pc-list">
+          <li><span class="ic dn">−</span><div data-i18n="gpu_w1"><b>能效不如专用芯片</b>：纯矩阵任务上，每瓦性能逊于 TPU。</div></li>
+          <li><span class="ic dn">−</span><div data-i18n="gpu_w2"><b>成本高且抢手</b>：高端卡价格昂贵，时常一卡难求。</div></li>
+          <li><span class="ic dn">−</span><div data-i18n="gpu_w3"><b>通用即冗余</b>：为兼容多场景，存在用不上的硬件开销。</div></li>
+        </ul>
+      </div>
+      <div class="pc-card tpu reveal">
+        <h3>🧠 TPU</h3>
+        <div class="pc-sub" data-i18n="lbl_str">优势 · Strengths</div>
+        <ul class="pc-list">
+          <li><span class="ic up b">+</span><div data-i18n="tpu_s1"><b>AI 任务极致高效</b>：脉动阵列让矩阵乘法吞吐量惊人。</div></li>
+          <li><span class="ic up b">+</span><div data-i18n="tpu_s2"><b>能效比领先</b>：同等 AI 算力下功耗更低、单位成本更优。</div></li>
+          <li><span class="ic up b">+</span><div data-i18n="tpu_s3"><b>超大规模扩展</b>：TPU Pod 可把成千上万颗芯片连成"超级计算机"。</div></li>
+          <li><span class="ic up b">+</span><div data-i18n="tpu_s4"><b>软硬协同</b>：与 Google 的 TF/JAX 深度打磨，训练大模型顺滑。</div></li>
+        </ul>
+        <div class="pc-sub" data-i18n="lbl_wk">劣势 · Weaknesses</div>
+        <ul class="pc-list">
+          <li><span class="ic dn">−</span><div data-i18n="tpu_w1"><b>专用即受限</b>：非张量类任务、图形渲染基本派不上用场。</div></li>
+          <li><span class="ic dn">−</span><div data-i18n="tpu_w2"><b>生态较封闭</b>：基本绑定 Google Cloud，迁移与自建门槛高。</div></li>
+          <li><span class="ic dn">−</span><div data-i18n="tpu_w3"><b>灵活性低</b>：模型/算子若不被良好支持，调优会很痛苦。</div></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-no" data-i18n="s5no">05 / 落地到现实</div>
+      <div class="sec-title" data-i18n="s5title">典型使用场景</div>
+      <div class="accent-bar"></div>
+    </div>
+    <div class="cases">
+      <div class="case gpu reveal"><div class="emo">🎮</div><h4 data-i18n="c1h">游戏与图形渲染</h4><p data-i18n="c1p">3D 画面、影视特效、实时光追——GPU 的老本行。</p><span class="badge g" data-i18n="b_gonly">GPU 专属</span></div>
+      <div class="case both reveal"><div class="emo">🤖</div><h4 data-i18n="c2h">AI 模型训练</h4><p data-i18n="c2p">大模型训练两者皆可：GPU 通用易上手，TPU 大规模更省。</p><span class="badge gt" data-i18n="b_both">GPU & TPU</span></div>
+      <div class="case tpu reveal"><div class="emo">🔍</div><h4 data-i18n="c3h">超大规模推理</h4><p data-i18n="c3p">Google 搜索、翻译、Gemini 的海量在线推理，TPU 主力。</p><span class="badge t" data-i18n="b_tshine">TPU 擅长</span></div>
+      <div class="case gpu reveal"><div class="emo">🔬</div><h4 data-i18n="c4h">科学计算 / HPC</h4><p data-i18n="c4p">气候模拟、分子动力学、流体仿真，需要 FP64 双精度。</p><span class="badge g" data-i18n="b_gshine">GPU 擅长</span></div>
+      <div class="case gpu reveal"><div class="emo">💻</div><h4 data-i18n="c5h">个人 / 边缘部署</h4><p data-i18n="c5p">本地工作站、小团队自研、边缘设备，GPU 更易获取。</p><span class="badge g" data-i18n="b_gshine2">GPU 擅长</span></div>
+      <div class="case both reveal"><div class="emo">📊</div><h4 data-i18n="c6h">推荐 / 排序系统</h4><p data-i18n="c6p">电商、广告、信息流的深度学习推荐，两者都在用。</p><span class="badge gt" data-i18n="b_both2">GPU & TPU</span></div>
+      <div class="case tpu reveal"><div class="emo">☁️</div><h4 data-i18n="c7h">云端大模型工厂</h4><p data-i18n="c7p">在 Google Cloud 上训练/服务超大模型，TPU Pod 集群发力。</p><span class="badge t" data-i18n="b_tshine2">TPU 擅长</span></div>
+      <div class="case gpu reveal"><div class="emo">⛓️</div><h4 data-i18n="c8h">加密货币 / 通用并行</h4><p data-i18n="c8p">哈希计算、数据处理等通用并行负载，GPU 通吃。</p><span class="badge g" data-i18n="b_gonly2">GPU 专属</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-no" data-i18n="s6no">06 / 谁在造芯</div>
+      <div class="sec-title" data-i18n="s6title">背后的玩家</div>
+      <div class="accent-bar"></div>
+      <p class="sec-desc" data-i18n="s6desc">GPU 是多强争霸的开放市场；TPU 是 Google 独有的招牌，但"AI 专用芯片(ASIC)"这个大类，巨头们都在自研。</p>
+    </div>
+    <div class="co-group reveal">
+      <div class="co-label" style="color:var(--gpu)"><span data-i18n="co_l1">GPU 阵营</span> <span class="pill" style="background:rgba(44,156,18,.12);color:var(--gpu)" data-i18n="co_p1">开放市场</span></div>
+      <div class="co-grid">
+        <div class="co"><div class="name">NVIDIA <span class="lead" data-i18n="co_nv_lead">市场龙头</span></div><div class="prod">GeForce · RTX · H100 · B200</div><div class="note" data-i18n="co_nv_note">AI 算力绝对霸主，CUDA 生态护城河极深。</div></div>
+        <div class="co"><div class="name">AMD</div><div class="prod">Radeon · Instinct MI300</div><div class="note" data-i18n="co_amd_note">数据中心 GPU 的主要挑战者，ROCm 生态追赶中。</div></div>
+        <div class="co"><div class="name">Intel</div><div class="prod">Arc · Data Center GPU</div><div class="note" data-i18n="co_intel_note">后来者，发力消费级与数据中心两端。</div></div>
+        <div class="co"><div class="name" data-i18n="co_qc_name">高通 / Apple / Arm</div><div class="prod">Adreno · Apple GPU</div><div class="note" data-i18n="co_qc_note">移动端与终端集成 GPU 的主要力量。</div></div>
+      </div>
+    </div>
+    <div class="co-group reveal">
+      <div class="co-label" style="color:var(--tpu)"><span data-i18n="co_l2">TPU 及 AI 专用芯片阵营</span> <span class="pill" style="background:rgba(28,111,230,.12);color:var(--tpu)" data-i18n="co_p2">自研定制</span></div>
+      <div class="co-grid">
+        <div class="co"><div class="name">Google</div><div class="prod">TPU v5 / v6 (Trillium)</div><div class="note" data-i18n="co_g_note">TPU 的发明者与唯一品牌方，云端独家供应。</div></div>
+        <div class="co"><div class="name">Amazon (AWS)</div><div class="prod">Trainium · Inferentia</div><div class="note" data-i18n="co_az_note">同类思路的自研 AI 芯片，分管训练与推理。</div></div>
+        <div class="co"><div class="name">Microsoft</div><div class="prod">Maia 100</div><div class="note" data-i18n="co_ms_note">为 Azure 与大模型自研的 AI 加速器。</div></div>
+        <div class="co"><div class="name" data-i18n="co_cn_name">国内 / 其他</div><div class="prod" data-i18n="co_cn_prod">华为昇腾 · 寒武纪 等</div><div class="note" data-i18n="co_cn_note">同属 AI 专用加速芯片(NPU/ASIC)赛道。</div></div>
+      </div>
+    </div>
+    <p style="color:var(--mut);font-size:12.5px;margin-top:4px" data-i18n="co_foot">* 严格来说 "TPU" 是 Google 的专有名称；其他厂商的同类产品通常称为 ASIC / NPU / AI 加速器，思路一致——为 AI 专门定制。</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-no" data-i18n="s7no">07 / 实用决策</div>
+      <div class="sec-title" data-i18n="s7title">那么，我该选哪个？</div>
+      <div class="accent-bar"></div>
+    </div>
+    <div class="flow reveal">
+      <div class="q" data-i18n="q">❓ 你的任务，是"什么都要做"，还是"只把 AI 做到极致"？</div>
+      <div class="branches">
+        <div class="branch gpu">
+          <h5 data-i18n="br_g_h">👉 选 GPU，如果你……</h5>
+          <ul>
+            <li data-i18n="br_g1">需要灵活性，任务类型多样</li>
+            <li data-i18n="br_g2">想用成熟的 CUDA / PyTorch 生态</li>
+            <li data-i18n="br_g3">要做图形、渲染或科学计算</li>
+            <li data-i18n="br_g4">需要本地部署或不想绑定单一云</li>
+            <li data-i18n="br_g5">团队规模中小、追求快速上手</li>
+          </ul>
+        </div>
+        <div class="branch tpu">
+          <h5 data-i18n="br_t_h">👉 选 TPU，如果你……</h5>
+          <ul>
+            <li data-i18n="br_t1">主要做大规模神经网络训练/推理</li>
+            <li data-i18n="br_t2">已在 Google Cloud 生态中</li>
+            <li data-i18n="br_t3">极度看重能效比与单位算力成本</li>
+            <li data-i18n="br_t4">用 JAX / TensorFlow 且要超大规模扩展</li>
+            <li data-i18n="br_t5">负载稳定、可长期摊薄专用硬件价值</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="tldr reveal">
+      <h3 data-i18n="tldr_h">🎯 一句话总结</h3>
+      <p class="one" data-i18n="tldr_one"><span class="g"><b>GPU</b></span> 是<b>多面手</b>——灵活、通用、生态成熟，适合绝大多数人和绝大多数场景；<span class="t"><b>TPU</b></span> 是<b>专科冠军</b>——为 AI 矩阵运算而生，在超大规模任务上更快更省，但被绑定在 Google 的世界里。<br>通用 vs 专精，没有输赢，只看你的需求。</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p data-i18n="foot1">GPU vs TPU · 算力芯片深度对比</p>
+    <p class="mono" data-i18n="foot2">VISUAL EXPLAINER · 通用算力 × AI 专精</p>
+  </div>
+</footer>
+
+<script>
+  const T={
+    kicker:{zh:`PARALLEL COMPUTE · 算力芯片对决`,en:`PARALLEL COMPUTE · THE CHIPS BEHIND AI`},
+    sub:{zh:`一个是通用算力的全能选手，一个是为 AI 量身定制的专精利器。从底层架构到产业格局，一次讲清楚两者的核心区别——既给小白看得懂的比喻，也给专业人士要的细节。`,
+      en:`One is the all-round champion of general computing; the other a purpose-built weapon for AI. From low-level architecture to the industry landscape, here's a clear breakdown of how they differ — with plain-language analogies for beginners and the details the pros want.`},
+    s1no:{zh:`01 / 用最直白的话理解`,en:`01 / IN THE SIMPLEST TERMS`},
+    s1title:{zh:`它们到底是什么？`,en:`What exactly are they?`},
+    s1desc:{zh:`CPU 像一个超强的"全科教授"，啥都会但人手少。GPU 和 TPU 则是两种不同思路的"人海战术"——区别在于这群"工人"擅长干什么。`,
+      en:`A CPU is like a brilliant "all-subject professor" — great at everything but few in number. GPUs and TPUs are two different takes on "strength in numbers" — the difference is what that crowd of workers is good at.`},
+    gpu_h3:{zh:`图形处理器 / 通用并行计算`,en:`Graphics Processing Unit / General Parallel Compute`},
+    gpu_p:{zh:`Graphics Processing Unit。最早是为了渲染游戏画面而生，后来人们发现它"成千上万个小核心同时算"的能力，正好适合 AI 和科学计算。`,
+      en:`Originally built to render game graphics. People later realized its ability to run "thousands of small cores at once" was perfect for AI and scientific computing.`},
+    gpu_plain:{zh:`<b>小白比喻：</b>像一个有几千名工人的<b>大型工地</b>。每个工人能力一般，但人多势众，什么活儿都能接——盖楼、修路、搬砖，灵活又通用。`,
+      en:`<b>Plain analogy:</b> like a huge <b>construction site</b> with thousands of workers. Each is average alone, but together they take on anything — build, pave, haul. Flexible and general-purpose.`},
+    tpu_h3:{zh:`张量处理器 / AI 专用芯片`,en:`Tensor Processing Unit / Purpose-built AI Chip`},
+    tpu_p:{zh:`Tensor Processing Unit。Google 设计的专用芯片（ASIC），从硬件层面只为一件事优化：神经网络里海量的<b>矩阵乘法</b>。`,
+      en:`A custom chip (ASIC) designed by Google, optimized in hardware for one thing only: the massive <b>matrix multiplication</b> inside neural networks.`},
+    tpu_plain:{zh:`<b>小白比喻：</b>像一条专造汽车的<b>自动化流水线</b>。只做一件事（矩阵运算），但做到极致——又快又省电。换个产品它就不灵了，专而精。`,
+      en:`<b>Plain analogy:</b> like an automated <b>assembly line</b> built to make one car. It does a single thing (matrix math) but does it superbly — fast and power-efficient. Switch products and it stalls. Narrow but masterful.`},
+    s2no:{zh:`02 / 核心区别藏在底层`,en:`02 / THE CORE DIFFERENCE IS UNDERNEATH`},
+    s2title:{zh:`架构上的根本不同`,en:`A fundamental architectural difference`},
+    s2desc:{zh:`为什么一个灵活、一个高效？因为芯片内部"零件的排布方式"完全不同。这是两者所有差异的根源。`,
+      en:`Why is one flexible and the other so efficient? Because the way components are laid out inside the chip is completely different. This is the root of every other difference.`},
+    arch_gpu_h4:{zh:`GPU · 海量独立核心 (SIMT)`,en:`GPU · Many Independent Cores (SIMT)`},
+    arch_gpu_desc:{zh:`数千个流处理器并行，各自取数据、各自计算。灵活，但数据要频繁在核心与显存间搬运。`,
+      en:`Thousands of stream processors run in parallel, each fetching and computing on its own. Flexible, but data shuttles constantly between cores and memory.`},
+    arch_gpu_cap:{zh:`数千核心 · 各自为战 · 通用灵活`,en:`Thousands of cores · independent · flexible`},
+    arch_tpu_h4:{zh:`TPU · 脉动阵列 (Systolic Array)`,en:`TPU · Systolic Array`},
+    arch_tpu_desc:{zh:`数据像"心跳"一样在计算单元间流动，算完直接传给邻居，几乎不回内存。专为矩阵乘法狂飙吞吐。`,
+      en:`Data flows between compute units like a heartbeat — once computed it passes straight to its neighbor, rarely returning to memory. Built for raw matrix-multiply throughput.`},
+    arch_tpu_cap:{zh:`数据脉动流动 · 极致吞吐 · 高能效`,en:`Data pulses through · max throughput · efficient`},
+    s3no:{zh:`03 / 一表看尽`,en:`03 / EVERYTHING AT A GLANCE`},
+    s3title:{zh:`核心区别速查表`,en:`Core differences cheat sheet`},
+    th1:{zh:`对比维度`,en:`Dimension`},th2:{zh:`GPU 图形处理器`,en:`GPU · Graphics Processor`},th3:{zh:`TPU 张量处理器`,en:`TPU · Tensor Processor`},
+    r1d:{zh:`芯片类型`,en:`Chip type`},r1g:{zh:`通用并行处理器，应用面广`,en:`General-purpose parallel processor, broad uses`},r1t:{zh:`<b>ASIC</b> 专用集成电路，为 AI 定制`,en:`<b>ASIC</b> custom chip, built for AI`},
+    r2d:{zh:`设计初衷`,en:`Original purpose`},r2g:{zh:`图形渲染 → 演化为通用计算`,en:`Graphics rendering → evolved into general compute`},r2t:{zh:`从第一天起就为<b>神经网络</b>而生`,en:`Built for <b>neural networks</b> from day one`},
+    r3d:{zh:`核心架构`,en:`Core architecture`},r3g:{zh:`数千独立核心 (SIMT)`,en:`Thousands of independent cores (SIMT)`},r3t:{zh:`脉动阵列 + 矩阵乘法单元 (MXU)`,en:`Systolic array + Matrix unit (MXU)`},
+    r4d:{zh:`最擅长`,en:`Best at`},r4g:{zh:`各类并行任务，<b>训练 + 推理通吃</b>`,en:`All kinds of parallel work, <b>both training & inference</b>`},r4t:{zh:`大规模矩阵运算，<b>训练/推理超高吞吐</b>`,en:`Large-scale matrix math, <b>ultra-high training/inference throughput</b>`},
+    r5d:{zh:`灵活性`,en:`Flexibility`},r5g:{zh:`<b>高</b> · 几乎什么都能跑`,en:`<b>High</b> · runs almost anything`},r5t:{zh:`低 · 专注张量运算，杂活不行`,en:`Low · tensor-focused, not for odd jobs`},
+    r6d:{zh:`能效比`,en:`Energy efficiency`},r6g:{zh:`较好`,en:`Good`},r6t:{zh:`<b>极佳</b> · 同等 AI 算力下更省电`,en:`<b>Excellent</b> · less power per unit of AI compute`},
+    r7d:{zh:`软件生态`,en:`Software ecosystem`},r7g:{zh:`<b>CUDA</b> 帝国，最成熟，库最全`,en:`The <b>CUDA</b> empire — most mature, richest libraries`},r7t:{zh:`TensorFlow / JAX / PyTorch(XLA)`,en:`TensorFlow / JAX / PyTorch (XLA)`},
+    r8d:{zh:`获取方式`,en:`Availability`},r8g:{zh:`可购买、可租用，云厂商遍地都有`,en:`Buy or rent, available across all clouds`},r8t:{zh:`基本<b>只在 Google Cloud</b> 上租用`,en:`Rentable <b>mostly on Google Cloud</b>`},
+    r9d:{zh:`常见精度`,en:`Common precision`},r9g:{zh:`FP32 / FP16 / FP8 / INT8 全支持`,en:`Supports FP32 / FP16 / FP8 / INT8`},r9t:{zh:`主攻 <b>BF16 / INT8</b>，为 AI 优化`,en:`Focused on <b>BF16 / INT8</b>, tuned for AI`},
+    r10d:{zh:`数值精度`,en:`Numerical precision`},r10g:{zh:`FP64 双精度强，科学计算友好`,en:`Strong FP64 double precision, great for science`},r10t:{zh:`双精度弱，不为科学计算设计`,en:`Weak double precision, not for scientific computing`},
+    s4no:{zh:`04 / 各有所长`,en:`04 / EACH HAS ITS STRENGTHS`},
+    s4title:{zh:`优势与劣势`,en:`Strengths & weaknesses`},
+    s4desc:{zh:`没有"谁更好"，只有"谁更适合"。通用与专精，是一场永恒的取舍。`,en:`There's no "which is better," only "which fits." General-purpose vs specialized is an eternal trade-off.`},
+    lbl_str:{zh:`优势 · Strengths`,en:`Strengths`},lbl_wk:{zh:`劣势 · Weaknesses`,en:`Weaknesses`},
+    gpu_s1:{zh:`<b>通用灵活</b>：AI、游戏、渲染、科学计算、加密货币……一颗芯片多场景。`,en:`<b>Versatile</b>: AI, gaming, rendering, science, crypto… one chip, many uses.`},
+    gpu_s2:{zh:`<b>生态无敌</b>：CUDA 积累十几年，框架、库、教程、人才最齐全。`,en:`<b>Unmatched ecosystem</b>: a decade-plus of CUDA — the richest frameworks, libraries, docs and talent.`},
+    gpu_s3:{zh:`<b>易获取</b>：可买可租，从笔记本到数据中心随处可见。`,en:`<b>Easy to get</b>: buy or rent, from laptops to data centers.`},
+    gpu_s4:{zh:`<b>科学计算友好</b>：FP64 双精度强，适合物理仿真、HPC。`,en:`<b>Science-friendly</b>: strong FP64, great for simulation and HPC.`},
+    gpu_w1:{zh:`<b>能效不如专用芯片</b>：纯矩阵任务上，每瓦性能逊于 TPU。`,en:`<b>Less efficient than ASICs</b>: lower perf-per-watt than TPU on pure matrix work.`},
+    gpu_w2:{zh:`<b>成本高且抢手</b>：高端卡价格昂贵，时常一卡难求。`,en:`<b>Costly and scarce</b>: top cards are expensive and often hard to find.`},
+    gpu_w3:{zh:`<b>通用即冗余</b>：为兼容多场景，存在用不上的硬件开销。`,en:`<b>Generality means overhead</b>: hardware you don't always use, to stay versatile.`},
+    tpu_s1:{zh:`<b>AI 任务极致高效</b>：脉动阵列让矩阵乘法吞吐量惊人。`,en:`<b>Extremely efficient for AI</b>: the systolic array delivers staggering matrix-multiply throughput.`},
+    tpu_s2:{zh:`<b>能效比领先</b>：同等 AI 算力下功耗更低、单位成本更优。`,en:`<b>Leading efficiency</b>: lower power and better cost per unit of AI compute.`},
+    tpu_s3:{zh:`<b>超大规模扩展</b>：TPU Pod 可把成千上万颗芯片连成"超级计算机"。`,en:`<b>Massive scaling</b>: a TPU Pod links thousands of chips into one supercomputer.`},
+    tpu_s4:{zh:`<b>软硬协同</b>：与 Google 的 TF/JAX 深度打磨，训练大模型顺滑。`,en:`<b>Co-designed stack</b>: tightly tuned with Google's TF/JAX for smooth large-model training.`},
+    tpu_w1:{zh:`<b>专用即受限</b>：非张量类任务、图形渲染基本派不上用场。`,en:`<b>Specialized means limited</b>: little use for non-tensor work or graphics.`},
+    tpu_w2:{zh:`<b>生态较封闭</b>：基本绑定 Google Cloud，迁移与自建门槛高。`,en:`<b>Closed ecosystem</b>: largely tied to Google Cloud; migration and self-hosting are hard.`},
+    tpu_w3:{zh:`<b>灵活性低</b>：模型/算子若不被良好支持，调优会很痛苦。`,en:`<b>Low flexibility</b>: if your model/ops aren't well supported, tuning is painful.`},
+    s5no:{zh:`05 / 落地到现实`,en:`05 / IN THE REAL WORLD`},s5title:{zh:`典型使用场景`,en:`Typical use cases`},
+    c1h:{zh:`游戏与图形渲染`,en:`Gaming & graphics rendering`},c1p:{zh:`3D 画面、影视特效、实时光追——GPU 的老本行。`,en:`3D visuals, VFX, real-time ray tracing — GPU's home turf.`},
+    c2h:{zh:`AI 模型训练`,en:`AI model training`},c2p:{zh:`大模型训练两者皆可：GPU 通用易上手，TPU 大规模更省。`,en:`Both work: GPU is easy and general, TPU is cheaper at scale.`},
+    c3h:{zh:`超大规模推理`,en:`Hyperscale inference`},c3p:{zh:`Google 搜索、翻译、Gemini 的海量在线推理，TPU 主力。`,en:`The massive online inference behind Google Search, Translate and Gemini — TPU's stronghold.`},
+    c4h:{zh:`科学计算 / HPC`,en:`Scientific computing / HPC`},c4p:{zh:`气候模拟、分子动力学、流体仿真，需要 FP64 双精度。`,en:`Climate models, molecular dynamics, fluid sims — need FP64.`},
+    c5h:{zh:`个人 / 边缘部署`,en:`Personal / edge deployment`},c5p:{zh:`本地工作站、小团队自研、边缘设备，GPU 更易获取。`,en:`Local workstations, small teams, edge devices — GPU is easier to get.`},
+    c6h:{zh:`推荐 / 排序系统`,en:`Recommendation / ranking`},c6p:{zh:`电商、广告、信息流的深度学习推荐，两者都在用。`,en:`Deep-learning recommenders for e-commerce, ads and feeds — both are used.`},
+    c7h:{zh:`云端大模型工厂`,en:`Cloud large-model factory`},c7p:{zh:`在 Google Cloud 上训练/服务超大模型，TPU Pod 集群发力。`,en:`Training/serving huge models on Google Cloud — TPU Pod clusters excel.`},
+    c8h:{zh:`加密货币 / 通用并行`,en:`Crypto / general parallel`},c8p:{zh:`哈希计算、数据处理等通用并行负载，GPU 通吃。`,en:`Hashing, data processing and other general parallel loads — GPU handles all.`},
+    b_gonly:{zh:`GPU 专属`,en:`GPU only`},b_gonly2:{zh:`GPU 专属`,en:`GPU only`},
+    b_gshine:{zh:`GPU 擅长`,en:`GPU shines`},b_gshine2:{zh:`GPU 擅长`,en:`GPU shines`},
+    b_tshine:{zh:`TPU 擅长`,en:`TPU shines`},b_tshine2:{zh:`TPU 擅长`,en:`TPU shines`},
+    b_both:{zh:`GPU & TPU`,en:`GPU & TPU`},b_both2:{zh:`GPU & TPU`,en:`GPU & TPU`},
+    s6no:{zh:`06 / 谁在造芯`,en:`06 / WHO MAKES THE CHIPS`},s6title:{zh:`背后的玩家`,en:`The players behind them`},
+    s6desc:{zh:`GPU 是多强争霸的开放市场；TPU 是 Google 独有的招牌，但"AI 专用芯片(ASIC)"这个大类，巨头们都在自研。`,
+      en:`GPUs are an open, multi-player market; TPU is Google's exclusive brand — but the broader "AI ASIC" category is something every giant is building in-house.`},
+    co_l1:{zh:`GPU 阵营`,en:`GPU camp`},co_p1:{zh:`开放市场`,en:`Open market`},
+    co_l2:{zh:`TPU 及 AI 专用芯片阵营`,en:`TPU & AI-ASIC camp`},co_p2:{zh:`自研定制`,en:`Custom in-house`},
+    co_nv_lead:{zh:`市场龙头`,en:`Market leader`},co_nv_note:{zh:`AI 算力绝对霸主，CUDA 生态护城河极深。`,en:`Dominant in AI compute, with a deep CUDA moat.`},
+    co_amd_note:{zh:`数据中心 GPU 的主要挑战者，ROCm 生态追赶中。`,en:`The main data-center GPU challenger; ROCm is catching up.`},
+    co_intel_note:{zh:`后来者，发力消费级与数据中心两端。`,en:`A latecomer pushing both consumer and data-center.`},
+    co_qc_name:{zh:`高通 / Apple / Arm`,en:`Qualcomm / Apple / Arm`},co_qc_note:{zh:`移动端与终端集成 GPU 的主要力量。`,en:`The major force in mobile and on-device integrated GPUs.`},
+    co_g_note:{zh:`TPU 的发明者与唯一品牌方，云端独家供应。`,en:`Inventor and sole brand of TPU; cloud-exclusive supply.`},
+    co_az_note:{zh:`同类思路的自研 AI 芯片，分管训练与推理。`,en:`Similar in-house AI chips, split across training and inference.`},
+    co_ms_note:{zh:`为 Azure 与大模型自研的 AI 加速器。`,en:`An AI accelerator built in-house for Azure and large models.`},
+    co_cn_name:{zh:`国内 / 其他`,en:`China / Others`},co_cn_prod:{zh:`华为昇腾 · 寒武纪 等`,en:`Huawei Ascend · Cambricon, etc.`},co_cn_note:{zh:`同属 AI 专用加速芯片(NPU/ASIC)赛道。`,en:`Also in the AI-accelerator (NPU/ASIC) race.`},
+    co_foot:{zh:`* 严格来说 "TPU" 是 Google 的专有名称；其他厂商的同类产品通常称为 ASIC / NPU / AI 加速器，思路一致——为 AI 专门定制。`,
+      en:`* Strictly, "TPU" is Google's proprietary name; other vendors' equivalents are usually called ASICs / NPUs / AI accelerators — same idea, purpose-built for AI.`},
+    s7no:{zh:`07 / 实用决策`,en:`07 / PRACTICAL DECISION`},s7title:{zh:`那么，我该选哪个？`,en:`So which one should I pick?`},
+    q:{zh:`❓ 你的任务，是"什么都要做"，还是"只把 AI 做到极致"？`,en:`❓ Is your work "a bit of everything," or "make AI as fast as possible"?`},
+    br_g_h:{zh:`👉 选 GPU，如果你……`,en:`👉 Choose GPU if you…`},
+    br_g1:{zh:`需要灵活性，任务类型多样`,en:`Need flexibility across varied tasks`},br_g2:{zh:`想用成熟的 CUDA / PyTorch 生态`,en:`Want the mature CUDA / PyTorch ecosystem`},
+    br_g3:{zh:`要做图形、渲染或科学计算`,en:`Do graphics, rendering or scientific computing`},br_g4:{zh:`需要本地部署或不想绑定单一云`,en:`Need on-prem or don't want to be locked to one cloud`},
+    br_g5:{zh:`团队规模中小、追求快速上手`,en:`Are a small/mid team that wants a fast start`},
+    br_t_h:{zh:`👉 选 TPU，如果你……`,en:`👉 Choose TPU if you…`},
+    br_t1:{zh:`主要做大规模神经网络训练/推理`,en:`Mainly do large-scale neural-net training/inference`},br_t2:{zh:`已在 Google Cloud 生态中`,en:`Are already in the Google Cloud ecosystem`},
+    br_t3:{zh:`极度看重能效比与单位算力成本`,en:`Care intensely about efficiency and cost per compute`},br_t4:{zh:`用 JAX / TensorFlow 且要超大规模扩展`,en:`Use JAX / TensorFlow and need hyperscale`},
+    br_t5:{zh:`负载稳定、可长期摊薄专用硬件价值`,en:`Have stable loads that amortize specialized hardware`},
+    tldr_h:{zh:`🎯 一句话总结`,en:`🎯 In one sentence`},
+    tldr_one:{zh:`<span class="g"><b>GPU</b></span> 是<b>多面手</b>——灵活、通用、生态成熟，适合绝大多数人和绝大多数场景；<span class="t"><b>TPU</b></span> 是<b>专科冠军</b>——为 AI 矩阵运算而生，在超大规模任务上更快更省，但被绑定在 Google 的世界里。<br>通用 vs 专精，没有输赢，只看你的需求。`,
+      en:`<span class="g"><b>GPU</b></span> is the <b>all-rounder</b> — flexible, general, with a mature ecosystem, right for most people and most jobs; <span class="t"><b>TPU</b></span> is the <b>specialist champion</b> — born for AI matrix math, faster and cheaper at huge scale, but locked inside Google's world.<br>General vs specialized — no winner, just your needs.`},
+    foot1:{zh:`GPU vs TPU · 算力芯片深度对比`,en:`GPU vs TPU · A Deep Visual Comparison`},
+    foot2:{zh:`VISUAL EXPLAINER · 通用算力 × AI 专精`,en:`VISUAL EXPLAINER · GENERAL COMPUTE × AI SPECIALIZATION`}
+  };
+
+  function setLang(lang){
+    document.documentElement.lang = (lang==='zh')?'zh-CN':'en';
+    document.querySelectorAll('[data-i18n]').forEach(el=>{
+      const k=el.dataset.i18n; if(!T[k])return;
+      const v=T[k][lang]; if(v==null)return;
+      if(el instanceof SVGElement){el.textContent=v;} else {el.innerHTML=v;}
+    });
+    document.getElementById('btnZh').classList.toggle('active',lang==='zh');
+    document.getElementById('btnEn').classList.toggle('active',lang==='en');
+  }
+
+  // build visuals
+  const gd=document.getElementById('gpuDots');
+  for(let i=0;i<40;i++){const d=document.createElement('span');d.className='dot';d.style.animation=`flow ${1.6+Math.random()*1.4}s ease-in-out ${Math.random()*1.5}s infinite`;gd.appendChild(d);}
+  const tc=document.getElementById('tpuCells');
+  for(let i=0;i<32;i++){const c=document.createElement('span');c.className='cell';c.style.animationDelay=(i%8*0.12)+'s';tc.appendChild(c);}
+  const gc=document.getElementById('gpuCores');
+  const cols=14,rows=7,sz=20,pad=4,ox=20,oy=18;
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const x=ox+c*(sz+pad),y=oy+r*(sz+pad);
+    const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
+    rect.setAttribute('x',x);rect.setAttribute('y',y);rect.setAttribute('width',sz);rect.setAttribute('height',sz);rect.setAttribute('rx',3);
+    rect.setAttribute('fill','rgba(44,156,18,.22)');rect.setAttribute('stroke','rgba(44,156,18,.6)');rect.setAttribute('stroke-width','1');
+    const an=document.createElementNS('http://www.w3.org/2000/svg','animate');
+    an.setAttribute('attributeName','fill');an.setAttribute('values','rgba(44,156,18,.12);rgba(44,156,18,.75);rgba(44,156,18,.12)');
+    an.setAttribute('dur',(1.6+Math.random()*1.8)+'s');an.setAttribute('begin',(Math.random()*2)+'s');an.setAttribute('repeatCount','indefinite');
+    rect.appendChild(an);gc.appendChild(rect);
+  }
+  const ta=document.getElementById('tpuArray');
+  const N=6,S=34,P=6,OX=52,OY=22;
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const x=OX+c*(S+P),y=OY+r*(S+P);
+    const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
+    rect.setAttribute('x',x);rect.setAttribute('y',y);rect.setAttribute('width',S);rect.setAttribute('height',S);rect.setAttribute('rx',5);
+    rect.setAttribute('fill','rgba(28,111,230,.16)');rect.setAttribute('stroke','rgba(28,111,230,.6)');rect.setAttribute('stroke-width','1');
+    ta.appendChild(rect);
+    const an=document.createElementNS('http://www.w3.org/2000/svg','animate');
+    an.setAttribute('attributeName','fill');an.setAttribute('values','rgba(28,111,230,.1);rgba(214,138,0,.6);rgba(28,111,230,.1)');
+    an.setAttribute('dur','2.4s');an.setAttribute('begin',((r+c)*0.18)+'s');an.setAttribute('repeatCount','indefinite');
+    rect.appendChild(an);
+  }
+  const io=new IntersectionObserver((es)=>{es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}})},{threshold:.12});
+  document.querySelectorAll('.reveal').forEach((el,i)=>{el.style.transitionDelay=(Math.min(i,4)*0.06)+'s';io.observe(el);});
+</script>
+</body>
+</html>
